@@ -12,6 +12,7 @@
 
 embeds.xml
 Locales\enUS.lua
+FoundryCheck.lua
 Compat.lua
 DB.lua
 PauseState.lua

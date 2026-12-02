@@ -496,3 +496,7 @@ L["brought back %d allowed players and %d blocked senders from BawrSpam"] = "bro
 
 -- DB.lua: keyword-phrase removal notice
 L["Removed from your %s because they are now too short to use: %s"] = "Removed from your %s because they are now too short to use: %s"
+
+-- FoundryCheck.lua: chat notices
+L["did not start: Foundry-1.0 is out of date. Update Foundry-1.0 to version 1.0.116 or newer, then type /reload."] = "did not start: Foundry-1.0 is out of date. Update Foundry-1.0 to version 1.0.116 or newer, then type /reload."
+L["did not start: %s loaded an older copy of Foundry-1.0. Update %s and Foundry-1.0, then type /reload."] = "did not start: %s loaded an older copy of Foundry-1.0. Update %s and Foundry-1.0, then type /reload."

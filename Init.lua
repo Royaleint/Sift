@@ -12,6 +12,10 @@ if not F then
   error("Sift requires Foundry-1.0. Please install or enable it.")
 end
 
+if NS.foundryTooOld then
+  return
+end
+
 local L = NS.L
 
 local initialized = false
