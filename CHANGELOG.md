@@ -1,5 +1,9 @@
 # Sift Changelog
 
+## v1.7.0 (2026-12-02)
+
+- Sift now needs the Foundry-1.0 addon, version 1.0.116 or newer. The CurseForge app installs it for you; if you install by hand, get Foundry-1.0 too.
+
 ## v1.6.2 (2026-11-27)
 
 - **The next version of Sift will require the Foundry-1.0 addon to be installed.** Sift includes its own copy today and lists the standalone Foundry-1.0 addon as optional. From the next version it will use the standalone addon instead. You can install Foundry-1.0 from CurseForge now to be ready.
