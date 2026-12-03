@@ -29,7 +29,7 @@ Sift can hide the chat bubble above a blocked Say or Yell message. It is off by 
 Available on CurseForge. For a manual install:
 
 1. Clone or download this repository.
-2. Place the `Sift/` folder in your WoW client's `Interface/AddOns/` folder, so it lands at `Interface/AddOns/Sift/`. Foundry-1.0 and the other libraries Sift uses ship embedded inside `Sift/Libs/`, so no separate install is needed. A standalone install of [Foundry-1.0](https://www.curseforge.com/wow/addons/foundry-1-0) takes priority over the embedded copy if installed and enabled.
+2. Place the `Sift/` folder in your WoW client's `Interface/AddOns/` folder, so it lands at `Interface/AddOns/Sift/`. Sift needs the [Foundry-1.0](https://www.curseforge.com/wow/addons/foundry) addon, version 1.0.116 or newer, installed alongside it. The CurseForge app installs Foundry-1.0 for you automatically; for a manual install, add it to your AddOns folder too.
 3. Enable it in your addon list and `/reload`.
 
 ## Opening Sift

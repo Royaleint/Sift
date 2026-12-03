@@ -1,16 +1,4 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-  <!-- Foundry-1.0, unmodified. A standalone Foundry-1.0 loads first
-       (OptionalDeps) and wins; this embed then stands down silently. -->
-  <Script file="Libs/Foundry-1.0/Foundry.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/Commands.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/Events.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/Lifecycle.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/DB.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/List.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/Settings.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/Tooltip.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/Menu.lua"/>
-  <Script file="Libs/Foundry-1.0/Modules/Window.lua"/>
   <Script file="Libs/LibStub/LibStub.lua"/>
   <Include file="Libs/CallbackHandler-1.0/CallbackHandler-1.0.xml"/>
   <Script file="Libs/LibDataBroker-1.1/LibDataBroker-1.1.lua"/>

@@ -38,6 +38,8 @@ return {
   { file = "FirstRunChooser.lua", text = "|cff33ff99Sift|r ", category = "brand" },
   { file = "FirstRunChooser.lua", text = "Button", category = "data" },
   { file = "FirstRunChooser.lua", text = "Frame", category = "data" },
+  { file = "FoundryCheck.lua", text = "Lifecycle", category = "id" },
+  { file = "FoundryCheck.lua", text = "|cff33ff99Sift|r ", category = "brand" },
   { file = "History.lua", text = "Custom", category = "id" },
   { file = "HistoryPanel.lua", text = "|cff33ff99Sift|r", category = "brand" },
   { file = "HistoryPanel.lua", text = "Button", category = "data" },

@@ -4,12 +4,16 @@
 
 local ADDON_NAME, NS = ...
 
--- Foundry-1.0 loads before this file (embedded, or standalone via OptionalDeps).
--- A nil F means Foundry failed to load; fail loud here rather than with an
+-- Foundry-1.0 is a required dependency and loads before this file.
+-- A nil F means it failed to load; fail loud here rather than with an
 -- opaque nil-index at the Lifecycle bootstrap below.
 local F = _G.Foundry_1_0
 if not F then
   error("Sift requires Foundry-1.0. Please install or enable it.")
+end
+
+if NS.foundryTooOld then
+  return
 end
 
 local L = NS.L

@@ -165,17 +165,19 @@ local shownThisSession = false
 local pewFired = false
 local pewWaiters = {}
 
-local pewWatcher = CreateFrame("Frame")
-pewWatcher:RegisterEvent("PLAYER_ENTERING_WORLD")
-pewWatcher:SetScript("OnEvent", function(self)
-  self:UnregisterEvent("PLAYER_ENTERING_WORLD")
-  pewFired = true
-  local waiters = pewWaiters
-  pewWaiters = {}
-  for _, waiter in ipairs(waiters) do
-    waiter()
-  end
-end)
+if not NS.foundryTooOld then
+  local pewWatcher = CreateFrame("Frame")
+  pewWatcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+  pewWatcher:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    pewFired = true
+    local waiters = pewWaiters
+    pewWaiters = {}
+    for _, waiter in ipairs(waiters) do
+      waiter()
+    end
+  end)
+end
 
 local function RunNextFrame(fn)
   if C_Timer and C_Timer.After then

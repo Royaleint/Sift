@@ -7,6 +7,10 @@ manual-changelog:
   filename: RELEASE_NOTES.html
   markup-type: html
 
+# CurseForge relation: the app installs Foundry-1.0 with Sift.
+required-dependencies:
+  - foundry
+
 # No `externals:` block: libraries are vendored in Libs/ and ship from the
 # checkout as-is.
 
@@ -16,7 +20,6 @@ ignore:
   - .gitattributes
   - .github
   - .pkgmeta
-  - Libs/Foundry-1.0/PIN
   - .release
   - .worktrees
   - .claude
