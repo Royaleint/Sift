@@ -444,6 +444,16 @@ local function AppendBlockedHistory(record, counter, suppressReport)
   end
 end
 
+local function IsBubbleEvent(event)
+  return event == "CHAT_MSG_SAY" or event == "CHAT_MSG_YELL"
+end
+
+local function RestoreBubbles()
+  if NS.BubbleSuppressor and NS.BubbleSuppressor.MaybeRestore then
+    NS.BubbleSuppressor.MaybeRestore()
+  end
+end
+
 local function Pipeline(
   event,
   message,
@@ -465,6 +475,7 @@ local function Pipeline(
   surfaceState,
   categories
 )
+  if IsBubbleEvent(event) then RestoreBubbles() end
   if type(message) ~= "string" or message == "" then
     return false
   end
@@ -687,7 +698,11 @@ local function RunCached(event, message, sender, language, channelString, target
   local ruleRevision = GetRuleRevision()
   local cached = DecisionCacheHit(lineID, stamp, event, message, sender, flags, channelName, guid,
     manualBlocked, trusted, surfaceState, settings, categories, floodEnabled, floodWindow, repeatEnabled, repeatBufferSize, ruleRevision)
-  if cached ~= nil then return cached end
+  if cached ~= nil then
+    -- A blocked line is still being delivered to its other chat frames.
+    if not cached and IsBubbleEvent(event) then RestoreBubbles() end
+    return cached
+  end
 
   local slot, generation = ClaimDecisionSlot(lineID)
   if slot then CopyState(slot, settings, categories) end
@@ -775,13 +790,13 @@ function ChatScanner.Filter(
   counter,
   guid
 )
-  if NS.BubbleSuppressor and NS.BubbleSuppressor.MaybeRestore then
-    NS.BubbleSuppressor.MaybeRestore()
-  end
+  -- Say and Yell need the cache verdict before restoring the saved preference.
+  if not IsBubbleEvent(event) then RestoreBubbles() end
 
   local ok, result = pcall(FilterBody, event, message, sender, language, channelString, target, flags, unknown,
     channelNumber, channelName, unknown2, counter, guid)
   if not ok then
+    if IsBubbleEvent(event) then RestoreBubbles() end
     -- ErrorHandler can raise too; pcall it so nothing escapes into Blizzard's
     -- filter loop.
     pcall(ErrorHandler, result)
