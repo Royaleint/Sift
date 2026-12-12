@@ -1652,11 +1652,15 @@ function HistoryListMixin:RefreshList(actedOnId)
       local row = scroll.rows[i]
       local entry = filtered[offset + i]
       if row and entry and i <= visibleRows then
+        if row.entry and row.entry.id ~= entry.id then
+          row._lastClick = nil
+        end
         row.entry = entry
         row:RenderRow(entry)
         row.selection:SetShown(selectedEntryId == entry.id)
         row:Show()
       elseif row then
+        row._lastClick = nil
         row.entry = nil
         -- The only place a classic row is hidden, so clear its tooltip here.
         row.tipTitle, row.tipBody, row.tipBody2 = nil, nil, nil
