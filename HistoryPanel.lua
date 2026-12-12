@@ -281,6 +281,7 @@ local minimapOptions
 local filterState
 local sortMode
 local selectedEntryId
+local needsRowClick = false
 local currentEntriesSnapshot
 local configHost
 local tabButtons = {}
@@ -939,25 +940,34 @@ function Data.FormatSender(entry)
   return label
 end
 
-function HistoryDetailMixin:ShowEmptyState(show)
+function HistoryDetailMixin:ShowEmptyState(show, retainedCount, hasMatches)
   if not self or not self.sections then return end
   if self.empty then
     self.empty:SetShown(show)
-    if show and self.empty.stats then
-      local stats = Data.GetHistoryStats()
-      local retained = stats and stats.retained and stats.retained.detections or 0
-      local detected = stats and stats.lifetime and stats.lifetime.detections or retained
-      if retained > 0 then
-        self.empty.stats:SetText(L["%s entries filtered out."]:format(tostring(retained)))
-      elseif detected > 0 then
-        self.empty.stats:SetText(L["%s lifetime detections; retained history is empty."]:format(tostring(detected)))
+    if show then
+      local empty = self.empty
+      empty:ClearAllPoints()
+      if retainedCount > 0 then
+        -- Keep the notice above the statistics, even after a tall message.
+        self.body:SetHeight(80)
+        empty:SetPoint("TOPLEFT", self, "TOPLEFT")
+        empty:SetPoint("BOTTOMRIGHT", self.footer, "BOTTOMRIGHT")
+        empty.title:SetText(hasMatches and L["Select a message."] or L["No matching messages."])
+        empty.subtitle:SetText("")
+        empty.stats:SetText(hasMatches and "" or L["%s entries filtered out."]:format(retainedCount))
       else
-        self.empty.stats:SetText(L["0 detections recorded."])
+        empty:SetAllPoints(self)
+        empty.title:SetText(L["No blocks yet."])
+        empty.subtitle:SetText(L["Sift is watching."])
+        local stats = Data.GetHistoryStats()
+        local detected = stats and stats.lifetime and stats.lifetime.detections or 0
+        empty.stats:SetText(detected > 0 and
+          L["%s lifetime detections; retained history is empty."]:format(detected) or L["0 detections recorded."])
       end
     end
   end
-  for _, section in pairs(self.sections) do
-    section:SetShown(not show)
+  for name, section in pairs(self.sections) do
+    section:SetShown(not show or (name == "stats" and retainedCount > 0))
   end
 end
 
@@ -1004,7 +1014,7 @@ function Actions.PerformRestore(entry)
       frame.filterStrip.outcomeDD:GenerateMenu()
     end
   end
-  if listPane then listPane:RefreshList() end
+  if listPane then listPane:RefreshList(entry.id) end
 end
 
 function Actions.PerformAlwaysAllow(entry)
@@ -1022,7 +1032,7 @@ function Actions.PerformAlwaysAllow(entry)
       end
     end
   end
-  if listPane then listPane:RefreshList() end
+  if listPane then listPane:RefreshList(entry.id) end
 end
 
 function Actions.PerformBlockRetroactively(entry)
@@ -1039,7 +1049,7 @@ function Actions.PerformBlockRetroactively(entry)
       NS.ReportFlow.ReportChatNow(entry.id)
     end
   end
-  if listPane then listPane:RefreshList() end
+  if listPane then listPane:RefreshList(entry.id) end
 end
 
 function Actions.SetSenderFilter(entry)
@@ -1099,7 +1109,7 @@ function Actions.PerformReport(entry)
     NS.ReportFlow.ReportChatNow(entry.id)
   end
 
-  if detailPane then detailPane:RefreshDetail() end
+  if listPane then listPane:RefreshList(entry.id) end
 end
 
 function Actions.ShowCopySenderPopup(entry)
@@ -1516,24 +1526,30 @@ function HistoryDetailMixin:RenderBreakdownChips(breakdown)
   end
 end
 
-function HistoryDetailMixin:RefreshDetail()
+function HistoryDetailMixin:RefreshDetail(entry, hasMatches)
   if not self or not self.sections then return end
 
   local entries = Data.CurrentEntries()
-  if #entries == 0 then
-    self:ShowEmptyState(true)
+  if hasMatches == nil then
+    if selectedEntryId then
+      entry = Data.FindEntryById(selectedEntryId, entries)
+      -- Rebuild a stale row after eviction. A new arrival alone must not
+      -- recycle a modern button between the two clicks on a surviving row.
+      if not entry and listPane then
+        listPane:RefreshList()
+        return
+      end
+    elseif self.empty and self.empty:IsShown() then
+      if self.stats then self.stats:RefreshStatsArea() end
+      return
+    end
+  end
+  self:ShowEmptyState(not entry, #entries, hasMatches)
+  if not entry then
+    self:RenderActions(nil)
     if self.stats then self.stats:RefreshStatsArea() end
     return
   end
-  self:ShowEmptyState(false)
-
-  local entry = Data.FindEntryById(selectedEntryId, entries)
-  if not entry then
-    local sorted = Data.ApplyFilterAndSort(entries)
-    entry = sorted[1]
-    if entry then selectedEntryId = entry.id end
-  end
-  if not entry then if self.stats then self.stats:RefreshStatsArea() end return end
 
   -- Header
   local channel      = Data.FormatChannel(entry)
@@ -1586,7 +1602,7 @@ function HistoryDetailMixin:RefreshDetail()
   if self.stats then self.stats:RefreshStatsArea() end
 end
 
-function HistoryListMixin:RefreshList()
+function HistoryListMixin:RefreshList(actedOnId)
   if not self or not self.listBackend then return end
 
   local allEntries = Data.GetEntries() or {}
@@ -1596,6 +1612,12 @@ function HistoryListMixin:RefreshList()
   currentEntriesSnapshot = allEntries
   Data.UpdateHistoryStatsText()
   local filtered = Data.ApplyFilterAndSort(allEntries)
+  local selected = Data.FindEntryById(selectedEntryId, filtered)
+  if not selected then
+    if actedOnId and actedOnId == selectedEntryId then needsRowClick = true end
+    if not needsRowClick then selected = filtered[1] end
+  end
+  selectedEntryId = selected and selected.id
 
   if self.listBackend == "classic" then
     local scroll = self.scroll
@@ -1636,11 +1658,20 @@ function HistoryListMixin:RefreshList()
     provider:InsertTable(filtered)
   end
 
-  if detailPane then detailPane:RefreshDetail() end
+  if detailPane then detailPane:RefreshDetail(selected, filtered[1] ~= nil) end
   currentEntriesSnapshot = nil
 end
 
 function HistoryListMixin:SelectEntry(id)
+  if needsRowClick then
+    -- Validate the pick without recycling a surviving modern row between clicks.
+    local entry = Data.FindEntryById(id)
+    if not entry or not MatchesFilters(entry) then
+      self:RefreshList()
+      return
+    end
+    needsRowClick = false
+  end
   selectedEntryId = id
   -- Classic backend: repaint highlights only while the History revision is
   -- unchanged; if data moved since the draw, the rows are stale, so redraw.
@@ -1651,8 +1682,7 @@ function HistoryListMixin:SelectEntry(id)
     else
       if detailPane then detailPane:RefreshDetail() end
     end
-    -- Repaint highlights after either branch: RefreshDetail can move the
-    -- selection after RefreshList painted.
+    -- A stale click may have redrawn the list and selected another record.
     local scroll = self.scroll
     if scroll and scroll.rows then
       for _, row in ipairs(scroll.rows) do
