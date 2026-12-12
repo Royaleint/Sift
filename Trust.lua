@@ -236,9 +236,45 @@ function Trust.GetAllowlist()
   return copy
 end
 
--- The trust decision itself; IsTrusted delegates here. Returns the source that
--- fired, or nil.
-function Trust.TrustReason(guid, _name, flag)
+-- The saved list and the lookup share this entry. Only a rename advances
+-- the seen date, even when several chat frames receive the same line.
+local function RefreshAllowlistName(entry, sender)
+  if not IsUsableString(sender) or sender == entry.name then return end
+  if sender:find("[%c|]") or sender:find("^[-%s]")
+    or sender:find("[-%s]$") or sender:find("%-%-") then
+    return
+  end
+  local stored = entry.name
+  local compat = NS.Compat
+  if not (compat and compat.RegionalNames) or not IsUsableString(stored) then return end
+
+  local name, realm
+  if compat.RegionalNames() then
+    -- Older entries can have the surname in the realm field.
+    stored = compat.NormalizeFullName(compat.FullName(stored, entry.realm))
+    name = compat.NormalizeFullName(sender)
+    if not stored or not name or (stored:find(" ", 1, true) and not name:find(" ", 1, true)) then
+      return
+    end
+  else
+    -- Regional names can be unavailable early in login. Only split a
+    -- realm on clients whose naming scheme is already known.
+    if not (compat.isRetail or compat.isClassicFamily or compat.isMistsClassic) then return end
+    if stored:find(" ", 1, true) then return end
+    name, realm = sender:match("^([^%-]+)%-(.+)$")
+    name = name or sender
+    if name:find("%s") or (realm and realm:find("^%s")) then return end
+    realm = realm or entry.realm
+  end
+  if name == stored then return end
+  local ok, seen = SafeCall(Now)
+  if not ok or type(seen) ~= "number" then return end
+  entry.name, entry.realm, entry.lastSeenAt = name, realm, seen
+end
+
+-- Returns the source that fired, or nil. An allowlist match can refresh
+-- the saved identity from the chat sender.
+function Trust.TrustReason(guid, name, flag)
   if IsSecret(flag) then
     flag = nil
   end
@@ -250,7 +286,9 @@ function Trust.TrustReason(guid, _name, flag)
     return nil
   end
 
-  if Trust.IsAllowlisted(guid) then
+  local entry = allowlist[guid]
+  if entry then
+    RefreshAllowlistName(entry, name)
     return "allowlist"
   end
 
