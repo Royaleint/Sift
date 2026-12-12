@@ -998,9 +998,11 @@ function HistoryDetailMixin:RenderSenderHistory(entry, entries)
 end
 
 function Actions.PerformRestore(entry)
-  if not entry or entry.outcome == "restored" then return end
-  if NS.History and NS.History.MarkRestored then
-    NS.History.MarkRestored(entry.id)
+  if not entry then return false end
+  if not NS.History or not NS.History.MarkRestored or not NS.History.MarkRestored(entry.id) then
+    -- The record may have been trimmed while its menu was open.
+    if listPane then listPane:RefreshList(entry.id) end
+    return false
   end
   if NS.ReportFlow and NS.ReportFlow.Clear then
     NS.ReportFlow.Clear(entry.id)
@@ -1015,6 +1017,7 @@ function Actions.PerformRestore(entry)
     end
   end
   if listPane then listPane:RefreshList(entry.id) end
+  return true
 end
 
 function Actions.PerformAlwaysAllow(entry)
@@ -1070,8 +1073,8 @@ function Actions.ClearSenderFilter()
   if listPane then listPane:RefreshList() end
 end
 
-function Actions.ContextEntryRestorable(entry)
-  return entry.outcome ~= "restored"
+function Actions.CanRestore(entry)
+  return entry.outcome == nil or entry.outcome == "blocked"
 end
 
 function Actions.ContextEntryCanAllowlist(entry)
@@ -1081,6 +1084,13 @@ function Actions.ContextEntryCanAllowlist(entry)
     return false
   end
   return true
+end
+
+function Actions.RestoreFromDoubleClick(entry)
+  if not Actions.CanRestore(entry) then return end
+  if Actions.PerformRestore(entry) and Actions.ContextEntryCanAllowlist(entry) then
+    Actions.PerformAlwaysAllow(entry)
+  end
 end
 
 function Actions.GetReportKind(entry)
@@ -1228,6 +1238,8 @@ function HistoryDetailMixin:RenderActions(entry)
     return
   end
 
+  if not Actions.CanRestore(entry) then self:PlaceActionButtons(); return end
+
   -- outcome == "blocked".
   local reportKind = Actions.GetReportKind(entry)
   local reportLabel = Actions.GetReportLabel(reportKind)
@@ -1263,8 +1275,7 @@ function HistoryDetailMixin:RenderActions(entry)
     else
       actions.btn1:SetText(L["Restore + Always allow"])
       actions.btn1:SetScript("OnClick", function()
-        Actions.PerformRestore(entry)
-        Actions.PerformAlwaysAllow(entry)
+        if Actions.PerformRestore(entry) then Actions.PerformAlwaysAllow(entry) end
       end)
       actions.btn1:Show()
       actions.btn1.tipTitle = "Restore + Always allow"
@@ -1833,10 +1844,7 @@ function HistoryListMixin:CreateModernListPane()
         local now = GetTime()
         if rowButton._lastClick and (now - rowButton._lastClick) < LAYOUT.DOUBLE_CLICK_WINDOW then
           rowButton._lastClick = nil
-          Actions.PerformRestore(entry)
-          if Actions.ContextEntryCanAllowlist(entry) then
-            Actions.PerformAlwaysAllow(entry)
-          end
+          Actions.RestoreFromDoubleClick(entry)
         else
           rowButton._lastClick = now
           self:SelectEntry(entry.id)
@@ -1910,10 +1918,7 @@ function HistoryListMixin:CreateClassicListPane()
       local now = GetTime()
       if rowButton._lastClick and (now - rowButton._lastClick) < LAYOUT.DOUBLE_CLICK_WINDOW then
         rowButton._lastClick = nil
-        Actions.PerformRestore(entry)
-        if Actions.ContextEntryCanAllowlist(entry) then
-          Actions.PerformAlwaysAllow(entry)
-        end
+        Actions.RestoreFromDoubleClick(entry)
       else
         rowButton._lastClick = now
         self:SelectEntry(entry.id)
@@ -2912,12 +2917,11 @@ function HistoryPanel.Initialize()
       name    = "NS.RowContext",
       builder = function(anchor, rootDescription, entry)
         rootDescription:CreateTitle("Sift")
-        if Actions.ContextEntryRestorable(entry) then
+        if Actions.CanRestore(entry) then
           rootDescription:CreateButton(L["Restore"], function() Actions.PerformRestore(entry) end)
           if Actions.ContextEntryCanAllowlist(entry) then
             rootDescription:CreateButton(L["Restore + Always allow"], function()
-              Actions.PerformRestore(entry)
-              Actions.PerformAlwaysAllow(entry)
+              if Actions.PerformRestore(entry) then Actions.PerformAlwaysAllow(entry) end
             end)
           end
         end

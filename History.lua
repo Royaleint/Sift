@@ -263,20 +263,22 @@ function History.GetAll()
 end
 
 function History.MarkRestored(id)
+  if id == nil then return false end
   local char = GetChar()
   local history = char and char.history or {}
   for index = 1, #history do
     local record = history[index]
     if record.id == id then
-      if record.outcome ~= "restored" then
-        record.outcome = "restored"
-        local stats = EnsureStats(char)
-        stats.restored = (tonumber(stats.restored) or 0) + 1
-        BumpRevision()
-      end
-      return
+      if record.outcome ~= nil and record.outcome ~= "blocked" then return false end
+      -- A legacy stats rebuild must see the record before this restore.
+      local stats = EnsureStats(char)
+      record.outcome = "restored"
+      stats.restored = stats.restored + 1
+      BumpRevision()
+      return true
     end
   end
+  return false
 end
 
 function History.GetStats()
