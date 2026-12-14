@@ -777,6 +777,12 @@ local function BlockedEntryLastSeen(entry)
   return nil
 end
 
+local function ClearBlockedFilter()
+  listState.blockedFiltered = nil
+  listState.blockedFilteredSearch = nil
+  listState.blockedFilteredSource = nil
+end
+
 -- The sorted whole list is cached until DB.GetBlockedActorsRevision() changes;
 -- a search filters it in one pass without re-sorting. Any write that bypasses
 -- DB must set listState.blockedCache to nil itself.
@@ -804,6 +810,7 @@ local function SortedBlockedActors()
   end
 
   if search == "" then
+    ClearBlockedFilter()
     return all
   end
   if listState.blockedFilteredSource == all and listState.blockedFilteredSearch == search then
@@ -824,6 +831,7 @@ end
 local function ResetBlockedSearch()
   listState.blockedSearch = ""
   listState.blockedPage = 1
+  ClearBlockedFilter()
   listState.blockedCache = nil
 end
 
