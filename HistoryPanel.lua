@@ -186,7 +186,7 @@ function Data.FormatChannel(entry)
   return entry.channel or "-"
 end
 
-local TIME_WINDOW_VALUES = { "All", "Last hour", "Today", "Last 7 days" }
+local TIME_WINDOW_VALUES = { "All", "Last hour", "Last 24 hours", "Last 7 days" }
 local OUTCOME_VALUES     = { "Blocked", "Restored", "Pass-thru", "All" }
 local SORT_VALUES        = { "newest", "score", "sender" }
 local SORT_LABELS = {
@@ -589,7 +589,7 @@ end
 
 local function TimeWindowCutoff(label)
   if label == "Last hour"   then return GetServerTime() - 3600  end
-  if label == "Today"       then return GetServerTime() - 86400 end
+  if label == "Last 24 hours" then return GetServerTime() - 86400 end
   if label == "Last 7 days" then return GetServerTime() - 7 * 86400 end
   return nil
 end
@@ -2542,6 +2542,7 @@ function HistoryPanelMixin:CreateHeaderFilters()
   ddBand.timeDD = Chrome.CreateModernDropdown(ddBand, "Time", TIME_WINDOW_VALUES, nil,
     function() return filterState.timeWindow end,
     function(v) filterState.timeWindow = v; if listPane then listPane:RefreshList() end end)
+  ddBand.timeDD:SetWidth(135) -- Leave room for the selected time range beside the arrow.
   ddBand.timeDD:SetPoint("LEFT", ddBand.surfaceDD, "RIGHT", 4, 0)
   Chrome.AttachTooltip(ddBand.timeDD, "Time",
     "Restrict the list to detections inside a recent time window.")
