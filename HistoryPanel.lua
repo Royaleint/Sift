@@ -2541,6 +2541,7 @@ function HistoryPanelMixin:CreateHeaderFilters()
   ddBand.timeDD = Chrome.CreateModernDropdown(ddBand, "Time", TIME_WINDOW_VALUES, nil,
     function() return filterState.timeWindow end,
     function(v) filterState.timeWindow = v; if listPane then listPane:RefreshList() end end)
+  ddBand.timeDD:SetWidth(180) -- Leave room for the selected time range beside the arrow.
   ddBand.timeDD:SetPoint("LEFT", ddBand.surfaceDD, "RIGHT", 4, 0)
   Chrome.AttachTooltip(ddBand.timeDD, "Time",
     "Restrict the list to detections inside a recent time window.")
