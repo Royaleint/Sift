@@ -85,13 +85,18 @@ function UserRules.Add(kind, raw)
   if not cleansed or cleansed == "" then
     return "empty", nil
   end
-  if #cleansed < list.minLength then
-    return "too_short", nil
-  end
-
+  -- Older short rules still match and should report as duplicates.
   local existing = FindByCleansed(store, cleansed)
   if existing then
     return "already_exists", existing
+  end
+
+  -- Cleanse emits UTF-8. Count code point starts only up to the minimum.
+  local pos = 1
+  for _ = 1, list.minLength do
+    local start = string.find(cleansed, "[^\128-\191]", pos)
+    if not start then return "too_short", nil end
+    pos = start + 1
   end
   if #store >= list.cap then
     return "full", nil
