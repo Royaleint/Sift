@@ -1,5 +1,14 @@
 # Sift Changelog
 
+## v1.7.2 (2026-12-15)
+
+- Renamed the History filter from “Today” to “Last 24 hours” to reflect the time it covers.
+- Fixed an issue that could show chat bubbles for blocked Say and Yell messages when using multiple chat windows.
+- Fixed an issue that could show an allowed player’s old name after a character rename.
+- Fixed an issue that could cause Sift to miscount characters when adding a phrase.
+- Fixed an issue that kept search results in memory after clearing a search for blocked players.
+- Fixed an error that could occur when History failed to load the message list.
+
 ## v1.7.1 (2026-12-11)
 
 - History issues: 3 fixed

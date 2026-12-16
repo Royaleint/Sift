@@ -2,7 +2,7 @@
 
 Sift quietly hides gold-selling, boosting and carry spam from your chat. Filtering is on by default, and anything it hides, you can still read.
 
-Works on Retail, Classic Era, TBC Anniversary, MoP Classic and WoW Forever.
+Sift 1.7.2 works on Retail, Classic Era, TBC Anniversary, MoP Classic and WoW Forever.
 
 Everything stays on your computer. No telemetry, no online updates.
 
