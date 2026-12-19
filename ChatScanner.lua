@@ -381,14 +381,27 @@ local function ApplyBlockedActorBoost(score, guid)
   score.blocked = score.score >= score.threshold
 end
 
--- Adds an escalating Flood weight for a line repeated by any sender within the
--- window, so a flood blocks even at content score 0. Flood is a meta key, never
--- a content category.
-local function ApplyFloodBoost(score, cleansed)
+-- Only the content of a public message can connect different senders.
+-- Include the applied negative adjustment, but no actor or script bonuses.
+local function HasNetContent(breakdown)
+  if not breakdown or not next(breakdown) then return false end
+  local total = 0
+  for category, value in pairs(breakdown) do
+    if not IGNORED_BREAKDOWN_KEYS[category] then total = total + value end
+  end
+  return total > 0
+end
+
+local function ApplyFloodBoost(score, cleansed, surface, guid)
   if not score or score.blocked or not NS.Frequency or not NS.Frequency.RecordAndCount then
     return
   end
-  local count = NS.Frequency.RecordAndCount(cleansed, ServerTime())
+  if surface == "chat" and HasNetContent(score.breakdown) then
+    surface, guid = "public", nil
+  elseif not guid then
+    return
+  end
+  local count = NS.Frequency.RecordAndCount(cleansed, ServerTime(), surface, guid)
   local boost = NS.Frequency.BoostFor and NS.Frequency.BoostFor(count) or 0
   if boost <= 0 then
     return
@@ -566,8 +579,10 @@ local function Pipeline(
 
   settings = settings or GetSettings()
   local score = NS.Scoring and NS.Scoring.Score and NS.Scoring.Score(analysis, BuildScoringOptions(settings, categories))
+  -- Keep unsafe identities out of actor lookups, repeat keys and History.
+  if not IsUsableString(guid) then guid = nil end
   ApplyBlockedActorBoost(score, guid)
-  ApplyFloodBoost(score, analysis.normalized)
+  ApplyFloodBoost(score, analysis.normalized, surface, guid)
   local customRule = ApplyCustomBlock(score, analysis.normalized)
   if not score or not score.blocked then
     -- Offered to the attached add-on: every message that was let through.

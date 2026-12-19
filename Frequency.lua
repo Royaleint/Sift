@@ -4,19 +4,19 @@
 --
 -- Two lanes with different keys; neither can stand in for the other:
 --
---   Flood  (pre-score):  keyed on cleansed text, ANY sender, TIME window.
+--   Flood  (pre-block):  scoped exact text within a rolling time window.
 --                         Returns a count that ChatScanner turns into a score
 --                         boost, so a flood blocks even at content score 0.
 --   Repeat (post-score): keyed on (event, cleansed text, sender GUID), COUNT
 --                         buffer, no time component. Returns a boolean and only
 --                         ever sees messages already confirmed as spam.
 --
--- The flood lane's min-length guard keeps short chatter out of the any-sender
--- key; the repeat lane runs after the block decision and needs none.
+-- The flood lane skips short chatter. The repeat lane runs after the block
+-- decision and needs no length guard.
 
 local Frequency = {}
 
--- Flood lane (any-sender, time-windowed).
+-- Flood lane.
 local DEFAULT_WINDOW = 180  -- seconds; rolling repeat window (rapid floods only)
 local MIN_WINDOW     = 60
 local MAX_WINDOW     = 240
@@ -26,10 +26,13 @@ local BOOST_BASE  = 5     -- boost at the trigger count
 local BOOST_STEP  = 2     -- added per repeat beyond the trigger
 local BOOST_CAP   = 9
 local SOFT_CAP    = 2000  -- distinct-key ceiling before a prune sweep
+local MAX_KEYS    = 4096
+local MAX_STAMPS  = TRIGGER + math.ceil((BOOST_CAP - BOOST_BASE) / BOOST_STEP)
 
 local floodEnabled = true
 local window = DEFAULT_WINDOW
-local seen = {}           -- key -> { ascending occurrence timestamps within window }
+local seen = {}
+local oldest, newest
 local distinctCount = 0
 local nextSweepAt = nil
 local lastFloodNow = nil
@@ -50,9 +53,26 @@ local buffers = {
   CHAT_MSG_SAY     = { lines = {}, players = {} },
 }
 
--- Exact match. Isolated so a different comparator can replace just this function.
-function Frequency._Key(cleansed)
-  return cleansed
+-- Keep the original normalized string as the lookup key, even for long lines.
+-- Only the fixed surface prefix and sender need to be combined.
+local function counterGroup(scope, guid)
+  if scope == nil then return "legacy" end
+  if scope == "public" then return "public" end
+  if type(guid) ~= "string" or guid == "" then return nil end
+  return scope .. ":" .. guid
+end
+
+-- Entries carry their own insertion order. Expiring an entry also unlinks
+-- it, so admission at capacity never has to search for a live victim.
+local function removeEntry(entry)
+  local before, after = entry.before, entry.after
+  if before then before.after = after else oldest = after end
+  if after then after.before = before else newest = before end
+  local group = seen[entry.owner]
+  group.lines[entry.key] = nil
+  group.count = group.count - 1
+  if group.count == 0 then seen[entry.owner] = nil end
+  distinctCount = distinctCount - 1
 end
 
 local function pruneFront(stamps, cutoff)
@@ -69,21 +89,20 @@ local function pruneFront(stamps, cutoff)
 end
 
 local function sweep(cutoff)
-  for key, stamps in pairs(seen) do
-    local last = stamps[#stamps] or 0
-    if last < cutoff then
-      seen[key] = nil
-      distinctCount = distinctCount - 1
+  for _, group in pairs(seen) do
+    for _, stamps in pairs(group.lines) do
+      if stamps[#stamps] < cutoff then removeEntry(stamps) end
     end
   end
 end
 
--- Records one occurrence of `cleansed` at time `now` (seconds) and returns how
--- many occurrences fall within the window. Returns 0 (no tracking) when disabled
--- or below the min-length guard.
-function Frequency.RecordAndCount(cleansed, now)
+-- Counts saturate where the boost stops increasing. Older timestamps always
+-- expire first, so keeping the most recent ones preserves subsequent decay.
+function Frequency.RecordAndCount(cleansed, now, scope, guid)
   if not floodEnabled then return 0 end
   if type(cleansed) ~= "string" or #cleansed < MIN_LEN then return 0 end
+  local owner = counterGroup(scope, guid)
+  if not owner then return 0 end
   now = tonumber(now) or 0
   local cutoff = now - window
 
@@ -97,15 +116,35 @@ function Frequency.RecordAndCount(cleansed, now)
     nextSweepAt = distinctCount > SOFT_CAP and now + window or nil
   end
 
-  local key = Frequency._Key(cleansed)
-  local stamps = seen[key]
-  if not stamps then
-    stamps = {}
-    seen[key] = stamps
-    distinctCount = distinctCount + 1
+  local group = seen[owner]
+  if not group then
+    group = { lines = {}, count = 0 }
+    seen[owner] = group
   end
-  pruneFront(stamps, cutoff)
-  stamps[#stamps + 1] = now
+  local stamps = group.lines[cleansed]
+  if not stamps then
+    group.count = group.count + 1
+    if distinctCount == MAX_KEYS then
+      -- Replace the index before dropping the old key. At exactly a power of
+      -- two, deleting first can make Lua 5.1 rebuild the hash on every miss.
+      stamps = oldest
+      group.lines[cleansed] = stamps
+      removeEntry(stamps)
+      for i = #stamps, 2, -1 do stamps[i] = nil end
+      stamps[1], stamps.key, stamps.owner = now, cleansed, owner
+      stamps.before, stamps.after = newest, nil
+    else
+      stamps = { now, key = cleansed, owner = owner, before = newest, after = nil }
+      group.lines[cleansed] = stamps
+    end
+    if newest then newest.after = stamps else oldest = stamps end
+    newest = stamps
+    distinctCount = distinctCount + 1
+  else
+    pruneFront(stamps, cutoff)
+    if #stamps == MAX_STAMPS then table.remove(stamps, 1) end
+    stamps[#stamps + 1] = now
+  end
   if distinctCount > SOFT_CAP and not nextSweepAt then
     nextSweepAt = now + window
   end
@@ -227,6 +266,7 @@ end
 -- Clears both lanes. Used by tests and available for logout cleanup.
 function Frequency.Reset()
   seen = {}
+  oldest, newest = nil, nil
   distinctCount = 0
   nextSweepAt = nil
   lastFloodNow = nil
@@ -246,6 +286,7 @@ function Frequency._Params()
   return {
     window = window, trigger = TRIGGER, minLen = MIN_LEN,
     boostBase = BOOST_BASE, boostStep = BOOST_STEP, boostCap = BOOST_CAP,
+    maxKeys = MAX_KEYS, maxStamps = MAX_STAMPS, distinctCount = distinctCount,
   }
 end
 
