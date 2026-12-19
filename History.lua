@@ -273,6 +273,9 @@ function History.MarkRestored(id)
       -- A legacy stats rebuild must see the record before this restore.
       local stats = EnsureStats(char)
       record.outcome = "restored"
+      if record.evidenceToken and NS.DB.WithdrawActorEvidence then
+        NS.DB.WithdrawActorEvidence(record)
+      end
       stats.restored = stats.restored + 1
       BumpRevision()
       return true
