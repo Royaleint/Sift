@@ -42,8 +42,8 @@ local CURRENT_SCHEMA_VERSION = 6
 local ADDON_VERSION = "1.7.2"
 local BLOCKED_ACTOR_CAP = 5000
 
--- Bumped by every write to global.blockedActors (scanner block, manual
--- block, removal, clear all, legacy import). The Config panel's Blocked
+-- Bumped when displayed actor fields or list membership change. Expiring or
+-- withdrawing evidence alone leaves the display intact. The Config panel's Blocked
 -- list reads this to know whether its cached, sorted view is still current.
 local blockedRevision = 0
 
@@ -567,7 +567,75 @@ local function WriteActorName(entry, name, realm)
   entry.realm = UsableString(realm) and realm or entry.realm
 end
 
-function DB.RecordBlockedActor(record, category)
+-- History ids are character-local. A shared serial distinguishes even two
+-- blocks in the same second across characters or a clear and re-block.
+local EVIDENCE_LIFETIME = 86400
+local MAX_SERIAL = 9007199254740991
+
+local function PositiveInteger(n)
+  return type(n) == "number" and n > 0 and n <= MAX_SERIAL and n % 1 == 0
+end
+
+local function NextEvidenceToken(global, now)
+  local serial = global.evidenceSerial
+  if serial == nil then serial = 0 end
+  if serial ~= 0 and (not PositiveInteger(serial) or serial >= MAX_SERIAL) then
+    global.evidenceSerial = 0
+    global.evidenceRecoveryAt = now
+    return nil
+  end
+  local recovery = global.evidenceRecoveryAt
+  if recovery ~= nil then
+    -- Do not reuse a serial within the same second after damaged saved data.
+    if not PositiveInteger(recovery) or recovery > now then
+      global.evidenceRecoveryAt = now
+      return nil
+    end
+    if recovery == now then return nil end
+    global.evidenceRecoveryAt = nil
+  end
+  global.evidenceSerial = serial + 1
+  return global.evidenceSerial
+end
+
+local function LiveSlot(token, ts, now)
+  return PositiveInteger(token) and PositiveInteger(ts) and ts <= now and now - ts < EVIDENCE_LIFETIME
+end
+
+-- Keep the newest surviving event first. Expiry never changes the visible list.
+local function PruneEvidence(entry, now)
+  if not LiveSlot(entry.evidenceToken2, entry.evidenceAt2, now) then
+    entry.evidenceToken2, entry.evidenceAt2 = nil, nil
+  end
+  if not LiveSlot(entry.evidenceToken, entry.evidenceAt, now) then
+    entry.evidenceToken, entry.evidenceAt = entry.evidenceToken2, entry.evidenceAt2
+    entry.evidenceToken2, entry.evidenceAt2 = nil, nil
+  end
+end
+
+function DB.HasActorEvidence(guid, now)
+  local entry = DB.GetBlockedActor(guid)
+  if type(entry) ~= "table" or (not entry.evidenceToken and not entry.evidenceToken2) then return false end
+  if now == nil then now = Now() end
+  if not PositiveInteger(now) then return false end
+  PruneEvidence(entry, now)
+  return entry.evidenceToken ~= nil
+end
+
+function DB.WithdrawActorEvidence(record)
+  local entry = DB.GetBlockedActor(record.guid)
+  local token = record.evidenceToken
+  if type(entry) ~= "table" or not PositiveInteger(token) then return false end
+  if token == entry.evidenceToken and record.ts == entry.evidenceAt then
+    entry.evidenceToken, entry.evidenceAt = entry.evidenceToken2, entry.evidenceAt2
+  elseif token ~= entry.evidenceToken2 or record.ts ~= entry.evidenceAt2 then
+    return false
+  end
+  entry.evidenceToken2, entry.evidenceAt2 = nil, nil
+  return true
+end
+
+function DB.RecordBlockedActor(record, category, qualifies)
   local global = DB.GetGlobal()
   if not global or type(record) ~= "table" or not UsableString(record.guid) then
     return false
@@ -600,6 +668,16 @@ function DB.RecordBlockedActor(record, category)
 
   if UsableString(category) then
     entry.categories[category] = (tonumber(entry.categories[category]) or 0) + 1
+  end
+
+  if qualifies and PositiveInteger(record.ts) then
+    local token = NextEvidenceToken(global, record.ts)
+    if token then
+      PruneEvidence(entry, record.ts)
+      entry.evidenceToken2, entry.evidenceAt2 = entry.evidenceToken, entry.evidenceAt
+      entry.evidenceToken, entry.evidenceAt = token, record.ts
+      record.evidenceToken = token
+    end
   end
 
   -- Only adding a new key can push the table past the cap, so a repeat

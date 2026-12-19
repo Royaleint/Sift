@@ -346,31 +346,25 @@ local function BuildHistoryRecord(event, message, sender, channelName, guid, ana
   return record
 end
 
-local function DominantCategory(breakdown)
-  if type(breakdown) ~= "table" then
-    return nil
-  end
-
-  local bestCat, bestVal
+-- Include applied negatives in the total. Only positive weights own attribution.
+local function NetContent(breakdown)
+  if not breakdown or not next(breakdown) then return 0 end
+  local bestCat, bestVal, total = nil, 0, 0
   for cat, val in pairs(breakdown) do
-    local numeric = tonumber(val) or 0
-    if not IGNORED_BREAKDOWN_KEYS[cat] and numeric > 0
-       and (not bestVal or numeric > bestVal) then
-      bestCat, bestVal = cat, numeric
+    if not IGNORED_BREAKDOWN_KEYS[cat] then
+      local numeric = tonumber(val) or 0
+      total = total + numeric
+      if numeric > bestVal then bestCat, bestVal = cat, numeric end
     end
   end
-  return bestCat
-end
-
-local function HasPositiveSpamEvidence(breakdown)
-  return DominantCategory(breakdown) ~= nil
+  return total, bestCat
 end
 
 local function ApplyBlockedActorBoost(score, guid)
-  if not score or score.blocked or not NS.DB or not NS.DB.GetBlockedActor then
+  if not score or score.blocked or not guid or not NS.DB or not NS.DB.HasActorEvidence then
     return
   end
-  if not NS.DB.GetBlockedActor(guid) or not HasPositiveSpamEvidence(score.breakdown) then
+  if not NS.DB.HasActorEvidence(guid) or NetContent(score.breakdown) <= 0 then
     return
   end
 
@@ -381,22 +375,11 @@ local function ApplyBlockedActorBoost(score, guid)
   score.blocked = score.score >= score.threshold
 end
 
--- Only the content of a public message can connect different senders.
--- Include the applied negative adjustment, but no actor or script bonuses.
-local function HasNetContent(breakdown)
-  if not breakdown or not next(breakdown) then return false end
-  local total = 0
-  for category, value in pairs(breakdown) do
-    if not IGNORED_BREAKDOWN_KEYS[category] then total = total + value end
-  end
-  return total > 0
-end
-
 local function ApplyFloodBoost(score, cleansed, surface, guid)
   if not score or score.blocked or not NS.Frequency or not NS.Frequency.RecordAndCount then
     return
   end
-  if surface == "chat" and HasNetContent(score.breakdown) then
+  if surface == "chat" and NetContent(score.breakdown) > 0 then
     surface, guid = "public", nil
   elseif not guid then
     return
@@ -442,12 +425,12 @@ local function ApplyCustomBlock(score, cleansed)
   return matched
 end
 
-local function AppendBlockedHistory(record, counter, suppressReport)
+local function AppendBlockedHistory(record, counter, suppressReport, category, content)
   local entryID = NS.History and NS.History.Append and NS.History.Append(record)
   if record and record.outcome == "blocked" and NS.DB and NS.DB.RecordBlockedActor then
-    -- A user rule that blocked owns the attribution, whatever the largest weight.
-    local category = record.customRule and "Custom" or DominantCategory(record.breakdown)
-    NS.DB.RecordBlockedActor(record, category)
+    -- A repeated ad can qualify again, but repetition itself cannot earn a bonus.
+    local qualifies = entryID and content and content >= 4 and content >= record.threshold
+    NS.DB.RecordBlockedActor(record, category, qualifies)
   end
   -- Battle.net whisper lines are never queued for a report: their lineID is not
   -- known to resolve to a report location the way a chat line's does.
@@ -610,8 +593,12 @@ local function Pipeline(
   --
   -- When a user keyword rule blocked, Custom's state governs, not the dominant
   -- corpus category; otherwise a paused category could downgrade a user block.
-  local breakdown = score.breakdown
-  local gateCategory = customRule and "Custom" or DominantCategory(breakdown)
+  local gateCategory, content
+  if customRule then
+    gateCategory = "Custom"
+  else
+    content, gateCategory = NetContent(score.breakdown)
+  end
   if gateCategory then
     local categoryState = (NS.PauseState and NS.PauseState.GetCategory and NS.PauseState.GetCategory(gateCategory)) or "active"
     if categoryState == "off" then
@@ -642,7 +629,7 @@ local function Pipeline(
       surface,
       throttleOutcome,
       customRule
-    ), counter)
+    ), counter, false, gateCategory, content)
     if NS.History and NS.History.IncrementThrottled then
       NS.History.IncrementThrottled()
     end
@@ -671,7 +658,7 @@ local function Pipeline(
     surface,
     outcome,
     customRule
-  ), counter)
+  ), counter, false, gateCategory, content)
 
   if not blockSuppressed and NS.BubbleSuppressor and NS.BubbleSuppressor.Engage then
     local engaged = NS.BubbleSuppressor.Engage(event, settings)
