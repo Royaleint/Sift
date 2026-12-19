@@ -1653,14 +1653,14 @@ function HistoryListMixin:RefreshList(actedOnId)
       local entry = filtered[offset + i]
       if row and entry and i <= visibleRows then
         if row.entry and row.entry.id ~= entry.id then
-          row._lastClick = nil
+          self:ClearPendingClick(row)
         end
         row.entry = entry
         row:RenderRow(entry)
         row.selection:SetShown(selectedEntryId == entry.id)
         row:Show()
       elseif row then
-        row._lastClick = nil
+        self:ClearPendingClick(row)
         row.entry = nil
         -- The only place a classic row is hidden, so clear its tooltip here.
         row.tipTitle, row.tipBody, row.tipBody2 = nil, nil, nil
@@ -1822,6 +1822,31 @@ function HistoryListMixin:CreateListHeader()
   AddHeaderTip(header.scoreLabel,  "Score",    TIPS.SCORE)
 end
 
+-- Only consecutive clicks on one continuous row binding can restore a message.
+function HistoryListMixin:ClearPendingClick(button)
+  if not button or self.pendingButton == button then
+    self.pendingButton, self.pendingId, self.pendingTime = nil, nil, nil
+  end
+end
+
+function HistoryListMixin:HandleRowClick(button, mouseButton, entry)
+  if mouseButton == "RightButton" then
+    self:ClearPendingClick()
+    Actions.OpenRowContextMenu(button, entry)
+    return
+  end
+  local now = GetTime()
+  if self.pendingButton == button and self.pendingId == entry.id
+     and now - self.pendingTime < LAYOUT.DOUBLE_CLICK_WINDOW then
+    self:ClearPendingClick()
+    Actions.RestoreFromDoubleClick(entry)
+  else
+    -- SelectEntry may synchronously refresh the list and release this button.
+    self.pendingButton, self.pendingId, self.pendingTime = button, entry.id, now
+    self:SelectEntry(entry.id)
+  end
+end
+
 function HistoryListMixin:CreateModernListPane()
   self:CreateListHeader()
 
@@ -1840,25 +1865,13 @@ function HistoryListMixin:CreateModernListPane()
       button:RenderRow(entry)
       button.selection:SetShown(selectedEntryId == entry.id)
       button:SetScript("OnClick", function(rowButton, mouseButton)
-        if mouseButton == "RightButton" then
-          rowButton._lastClick = nil
-          Actions.OpenRowContextMenu(rowButton, entry)
-          return
-        end
-        local now = GetTime()
-        if rowButton._lastClick and (now - rowButton._lastClick) < LAYOUT.DOUBLE_CLICK_WINDOW then
-          rowButton._lastClick = nil
-          Actions.RestoreFromDoubleClick(entry)
-        else
-          rowButton._lastClick = now
-          self:SelectEntry(entry.id)
-        end
+        self:HandleRowClick(rowButton, mouseButton, entry)
       end)
     end,
     resetter = function(button)
       button:SetScript("OnClick", nil)
       button.selection:Hide()
-      button._lastClick = nil
+      self:ClearPendingClick(button)
       -- Defensive only: RenderRow overwrites these on every reuse.
       button.tipTitle, button.tipBody, button.tipBody2 = nil, nil, nil
     end,
@@ -1910,23 +1923,7 @@ function HistoryListMixin:CreateClassicListPane()
     end
     HistoryRowMixin.InitListRow(row)
     row:SetScript("OnClick", function(rowButton, mouseButton)
-      local entry = rowButton.entry
-      if not entry then
-        return
-      end
-      if mouseButton == "RightButton" then
-        rowButton._lastClick = nil
-        Actions.OpenRowContextMenu(rowButton, entry)
-        return
-      end
-      local now = GetTime()
-      if rowButton._lastClick and (now - rowButton._lastClick) < LAYOUT.DOUBLE_CLICK_WINDOW then
-        rowButton._lastClick = nil
-        Actions.RestoreFromDoubleClick(entry)
-      else
-        rowButton._lastClick = now
-        self:SelectEntry(entry.id)
-      end
+      if rowButton.entry then self:HandleRowClick(rowButton, mouseButton, rowButton.entry) end
     end)
     row:Hide()
     scroll.rows[i] = row
@@ -2465,7 +2462,10 @@ function HistoryPanel.ShowConfigContent(section)
   if frame and frame.filterStrip then frame.filterStrip:Hide() end
   if frame and frame.filterChipsBand then frame.filterChipsBand:Hide() end
   if frame and frame.senderChip then frame.senderChip:Hide() end
-  if listPane then listPane:Hide() end
+  if listPane then
+    listPane:ClearPendingClick()
+    listPane:Hide()
+  end
   if detailPane then detailPane:Hide() end
   -- The splitter is not a child of listPane, so hide it explicitly.
   if frame and frame.splitter then frame.splitter:Hide() end
@@ -2823,6 +2823,7 @@ function Chrome.BuildFrame()
   -- Drop the cached entries and stats on any close, so no message text
   -- outlives the panel in this cache.
   frame:HookScript("OnHide", function()
+    if listPane then listPane:ClearPendingClick() end
     HistoryPanel._entries, HistoryPanel._entriesRevision = nil, nil
     HistoryPanel._stats, HistoryPanel._statsRevision = nil, nil
     HistoryPanel._listRevision = nil
