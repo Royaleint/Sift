@@ -2535,6 +2535,7 @@ function HistoryPanelMixin:CreateHeaderFilters()
   ddBand.surfaceDD = Chrome.CreateModernDropdown(ddBand, "Surface", SURFACE_VALUES, SURFACE_LABELS,
     function() return filterState.surface end,
     function(v) filterState.surface = v; if listPane then listPane:RefreshList() end end)
+  ddBand.surfaceDD:SetWidth(150) -- Leave room for Blizzard Whisper beside the arrow.
   ddBand.surfaceDD:SetPoint("LEFT", ddBand, "LEFT", 0, 0)
   Chrome.AttachTooltip(ddBand.surfaceDD, "Surface",
     "Restrict the list to detections from one chat surface. \"All\" clears the filter.")
