@@ -272,7 +272,7 @@ function PlayerMenu.ShowPopup(which, ...)
     else
       dialog.text = L["Block %s? Sift will hide their messages in your chat windows: say, yell, whispers, emotes, channels, and guild, officer and community chat. Their messages still show in the chat inside the guild and Communities window, and in party, raid and instance chat."]
     end
-    dialog.button1 = L["Block"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = CANCEL or L["Cancel"]
   end
   return StaticPopup_Show(which, ...)

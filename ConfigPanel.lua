@@ -1521,35 +1521,35 @@ function ConfigPanel.ShowPopup(which, ...)
   if not dialog or type(StaticPopup_Show) ~= "function" then return end
   if which == "SIFT_CLEAR_HISTORY" then
     dialog.text = L["Clear all Sift history?"]
-    dialog.button1 = L["Clear"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = L["Cancel"]
   elseif which == "SIFT_CLEAR_BLOCKED" then
     dialog.text = L["Clear all blocked actors?"]
-    dialog.button1 = L["Clear"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = L["Cancel"]
   elseif which == "SIFT_REMOVE_ALL_KEYWORDS" then
     dialog.text = L["Remove every phrase from your keyword block list (%d in total)? This cannot be undone."]
-    dialog.button1 = L["Remove All"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = L["Cancel"]
   elseif which == "SIFT_REMOVE_ALL_ALLOW_KEYWORDS" then
     dialog.text = L["Remove every phrase from your never-block list (%d in total)? This cannot be undone."]
-    dialog.button1 = L["Remove All"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = L["Cancel"]
   elseif which == "SIFT_RESET_SETTINGS" then
     dialog.text = L["Reset Sift settings to defaults?"]
-    dialog.button1 = L["Reset"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = L["Cancel"]
   elseif which == "SIFT_IMPORT_OVERWRITE" then
     dialog.text = L["Import includes entries that are already allowlisted. Overwrite matching entries?"]
-    dialog.button1 = L["Overwrite"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = L["Cancel"]
   elseif which == "SIFT_TRIM_HISTORY" then
     dialog.text = L["Trim history on every character down to the new maximum?"]
-    dialog.button1 = L["Trim"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = L["Cancel"]
   elseif which == "SIFT_TRIM_HISTORY_GLOBAL" then
     dialog.text = L["Trim history across all characters down to the new account-wide maximum?"]
-    dialog.button1 = L["Trim"]
+    dialog.button1 = L["Confirm"]
     dialog.button2 = L["Cancel"]
   end
   return StaticPopup_Show(which, ...)
@@ -1933,7 +1933,7 @@ RenderAllowlist = function()
 end
 
 RenderBlocked = function()
-  local y = AddSectionTitle("Blocked", "Review actors currently tracked as blocked.")
+  local y = AddSectionTitle("Blocked Players", "Review actors currently tracked as blocked.")
   local token = contentToken
 
   AddText("Search", "GameFontNormalSmall", CONTENT_PAD, y + 2, 48)
@@ -2429,9 +2429,9 @@ RenderUI = function()
     ConfigPanel.ShowSection("UI")
   end, "Move this panel back to the middle of the screen at its normal size. Config " ..
     "and History share one panel, so this does the same as Reset History Panel.")
-  -- Second row: a third button on the row above would end at x=454, past the
+  -- Second row: a third button on the row above would end at x=484, past the
   -- content region's right edge (444 wide at MIN_WIDTH).
-  AddNativeButton("Reset Settings", CONTENT_PAD, y - ROW_HEIGHT, 120, function()
+  AddNativeButton("Reset Settings", CONTENT_PAD, y - ROW_HEIGHT, 150, function()
     ConfigPanel.ShowPopup("SIFT_RESET_SETTINGS")
   end, "Puts every setting back to its default, and asks first. Your Allowlist, Blocked " ..
     "list, My Keywords, and Never Block are kept, but if you had raised Maximum history " ..
@@ -2645,11 +2645,12 @@ local function CreateNav(parent)
     else
       button:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, 0)
     end
-    button:SetText(L[section])
+    local label = section == "Blocked" and "Blocked Players" or section
+    button:SetText(L[label])
     button:SetScript("OnClick", function()
       ConfigPanel.ShowSection(section)
     end)
-    AttachTooltip(button, section, NAV_TOOLTIPS[section])
+    AttachTooltip(button, label, NAV_TOOLTIPS[section])
     navButtons[section] = button
     previous = button
   end
