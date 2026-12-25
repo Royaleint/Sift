@@ -79,12 +79,12 @@ end
 --   1. options.patterns (explicit DI; preferred in tests and ChatScanner caller path)
 --   2. _injectedPatterns (Scoring.SetPatternsForTest path)
 --   3. NS.Patterns (in-addon default, set by TOC load order)
-function Scoring.Score(analysis, options)
+function Scoring.Score(analysis, options, raw)
   options = options or {}
   local patterns = options.patterns or _injectedPatterns or (NS and NS.Patterns)
   local hits = EMPTY_HITS
   if patterns and patterns.Match then
-    hits = patterns:Match(analysis.normalized or "") or EMPTY_HITS
+    hits = patterns:Match(analysis.normalized or "", raw) or EMPTY_HITS
   end
   return Scoring._ScoreHits(hits, analysis or { signals = {} }, options)
 end

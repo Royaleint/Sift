@@ -561,7 +561,7 @@ local function Pipeline(
   end
 
   settings = settings or GetSettings()
-  local score = NS.Scoring and NS.Scoring.Score and NS.Scoring.Score(analysis, BuildScoringOptions(settings, categories))
+  local score = NS.Scoring and NS.Scoring.Score and NS.Scoring.Score(analysis, BuildScoringOptions(settings, categories), message)
   -- Keep unsafe identities out of actor lookups, repeat keys and History.
   if not IsUsableString(guid) then guid = nil end
   ApplyBlockedActorBoost(score, guid)
