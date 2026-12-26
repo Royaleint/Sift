@@ -2,27 +2,27 @@
 
 Sift quietly hides gold-selling, boosting and carry spam from your chat. Filtering is on by default, and anything it hides, you can still read.
 
-Sift 1.7.2 works on Retail, Classic Era, TBC Anniversary, MoP Classic and WoW Forever.
+Sift 1.7.3 works on Retail, Classic Era, TBC Anniversary, MoP Classic and WoW Forever.
 
 Everything stays on your computer. No telemetry, no online updates.
 
 ## What it hides
 
 - **Gold selling**, **Boosting** and **Carrying**, each with its own switch: Active, Paused (logged to History but left in chat), or Off.
-- **My Keywords**: words and phrases you add yourself.
+- **Blocked Phrases**: words and phrases you add yourself.
 
-Sift covers public channels, say, yell, emotes, whispers, Battle.net whispers, and AFK/DND auto-replies. You can also block a player yourself with **Block (Sift)** on their right-click menu.
+Sift covers public channels, say, yell, emotes, whispers, Blizzard Whispers, and AFK/DND auto-replies. You can also block a player yourself with **Block (Sift)** on their right-click menu.
 
 ## Getting a message back
 
-Every blocked message goes to the History panel (the most recent 300 per character by default; you can change this in Config). Open History, pick a message, and choose:
+Every blocked message goes to the History window (the most recent 300 per character by default; you can change this in Options). Open History, pick a message, and choose:
 
 - **Restore** to undo the block. The message does not reappear in chat, but it stays readable in History.
-- **Restore + Always allow** to also add that player to your Allowlist.
+- **Restore + Always Allow** to also add that player to Allowed Players.
 
 ## Chat bubbles
 
-Sift can hide the chat bubble above a blocked Say or Yell message. It is off by default; turn on **Filter bubbles** in Config under Surfaces.
+Sift can hide the chat bubble above a blocked Say or Yell message. It is off by default; turn on **Filter bubbles** in Options under Chat Types.
 
 ## Installation
 
@@ -34,23 +34,23 @@ Available on CurseForge. For a manual install:
 
 ## Opening Sift
 
-- **Minimap button**: left-click opens History; right-click opens the pause menu and settings. You can hide the button in Config under UI.
-- **Game settings**: the AddOns settings page for Sift has an "Open Sift Config..." button.
+- **Minimap button**: left-click opens History; right-click opens the pause menu and Options. You can hide the button in Options under UI.
+- **Game settings**: the AddOns settings page for Sift has a "Sift Options" button.
 - **Slash commands**:
 
 | Command | What it does |
 |---------|--------------|
 | `/sift` or `/sift history` | Open or close History |
-| `/sift config` or `/sift options` | Open Config |
+| `/sift config` or `/sift options` | Open Options |
 | `/sift allow <name>` | Always allow a sender from your History (Name-Realm, or the full name on WoW Forever) |
-| `/sift export` / `/sift import` | Export or import your Allowlist |
+| `/sift export` / `/sift import` | Export or import Allowed Players |
 | `/sift clearhistory` | Clear History (asks first) |
-| `/sift clearblocked` | Clear the Blocked list (asks first) |
+| `/sift clearblocked` | Clear Blocked Players (asks first) |
 | `/sift rebuildstats` | Rebuild this character's stat counts from the History it still has |
 
 ## Privacy
 
-Everything stays on your computer. Sift sends nothing out, and there is no telemetry, online updates, or cloud sync. History is kept per character. Your Allowlist and Blocked list are shared across your characters.
+Everything stays on your computer. Sift sends nothing out, and there is no telemetry, online updates, or cloud sync. History is kept per character. Allowed Players and Blocked Players are shared across your characters.
 
 ## License
 

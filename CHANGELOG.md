@@ -1,5 +1,10 @@
 # Sift Changelog
 
+## v1.7.3 (2026-12-26)
+
+- Renamed parts of Sift in plainer words. Config is now Options, Surfaces is now Chat Types, Allowlist is now Allowed Players, the Blocked list is now Blocked Players, My Keywords is now Blocked Phrases and Never Block is now Allowed Phrases. Your lists and settings are kept.
+- Fixed an issue that could restore a message, and sometimes allow its sender, by accident when clicking quickly between messages in History.
+
 ## v1.7.2 (2026-12-15)
 
 - Renamed the History filter from “Today” to “Last 24 hours” to reflect the time it covers.
