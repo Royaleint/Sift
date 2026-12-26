@@ -5,7 +5,14 @@ local Patterns = {}
 local _compiled, _services = {}, {}
 local _data = nil
 local _hasOrdered = false
-local _closings = {}
+local _context = {}
+
+-- All groups are required once a service rule is loaded. Data generation reads
+-- this list too, so data and loader cannot disagree.
+Patterns.ContextGroups = {
+  "gate", "sellers", "cues", "endings", "closings", "trims",
+  "leveled", "timed", "quantities", "counted", "clock",
+}
 
 local function _bxor(a, b)
   if bit and bit.bxor then return bit.bxor(a, b) end
@@ -22,8 +29,8 @@ local function _decode(encoded, entryIndex, seedLow, seedHigh)
   local bytes = {}
   for j = 1, #encoded do
     local b = string.byte(encoded, j)
-    -- Must match the pattern encoder exactly; any drift silently decodes every
-    -- pattern to garbage with no error.
+    -- Must match the pattern encoder exactly; any drift silently decodes all
+    -- patterns to garbage with no error.
     local mask = (seedLow + j + seedHigh * (entryIndex + 1)) % 256
     bytes[j] = string.char(_bxor(b, mask))
   end
@@ -32,14 +39,14 @@ end
 
 function Patterns._InjectDataForTest(data)
   _data = data
-  _closings = {}
+  _context = {}
   _compiled, _services = {}, {}
   _hasOrdered = false
 end
 
 function Patterns._InjectCompiledForTest(compiled)
   _data = _data or { version = 2 }
-  _compiled, _services, _closings = compiled, {}, {}
+  _compiled, _services, _context = compiled, {}, {}
   _hasOrdered = false
   for i = 1, #compiled do
     if compiled[i].mode == "ordered" then _hasOrdered = true; break end
@@ -48,7 +55,7 @@ end
 
 function Patterns:LoadOnInit()
   if not _data then return false end
-  _closings = {}
+  _context = {}
   _compiled, _services = {}, {}
   _hasOrdered = false
   assert(_data.version == 1 or _data.version == 2 or _data.version == 3,
@@ -82,10 +89,16 @@ function Patterns:LoadOnInit()
     end
   end
   if #_services > 0 then
-    assert(type(_data.closings) == "table" and #_data.closings > 0, "Missing service endings")
-    for i, encoded in ipairs(_data.closings) do
-      _closings[i] = _decode(encoded, 0, _data.seedLow, _data.seedHigh)
+    local context = {}
+    for _, name in ipairs(Patterns.ContextGroups) do
+      local group = type(_data.context) == "table" and _data.context[name]
+      assert(type(group) == "table" and #group > 0, "PatternData context block is invalid")
+      context[name] = {}
+      for i, encoded in ipairs(group) do
+        context[name][i] = _decode(encoded, 0, _data.seedLow, _data.seedHigh)
+      end
     end
+    _context = context
   end
   return true
 end
@@ -113,66 +126,64 @@ local function orderedMatch(text, tokens, window)
   end
 end
 
-local cues = {" i saw ", " they said ", " was the ad ", " said in ", " keeps posting ",
-              " report ", " scam ", " quoted ", " stop spamming ", " is this "}
-local endings = {"afk", "pst", "whisper me", "dm for more", "dm for info",
-                 "me for info", "runs today", "runs tonight", "run today", "run tonight"}
-local quantities = {two=true, three=true, four=true, five=true, six=true, seven=true,
-                    eight=true, nine=true, ten=true, eleven=true, twelve=true}
-
-local function seller(raw)
-  local text = raw:lower():gsub("^%s*{%a+}", "")
-  if text:find('"', 1, true) or text:find("“", 1, true) or text:find("”", 1, true) then return false end
-  return text:find("^%W*wts%f[%W]") ~= nil
-    or text:find("^%s*runs%s+starting%f[%W].-%f[%w]wts%f[%W]") ~= nil
-    or text:find("^%s*runs%s+every%f[%W].-%f[%w]wts%f[%W]") ~= nil
-end
--- Require service language immediately before optional contact instructions.
--- Exclude generic time and AFK endings on unrelated items and professions.
-local function serviceClose(text, closings)
-  local body = text:gsub("%s+dm%s+for%s+%a+$", ""):gsub("%s+/w%s+me%s+for%s+info$", "")
-    :gsub("%s+whisper%s+me$", ""):gsub("%s+pst$", ""):gsub("[%s!%.%,%-]+$", "")
-  for _, tail in ipairs(closings) do
-    if body:find("%f[%a]" .. tail .. "$") then return true end
-  end
-  if body:find("%f[%a]ready[%s,]+can%s+afk$") or body:find("%f[%a]ready%s+now%s+afk$")
-      or body:find("%f[%a]ready%s+afk$") then
-    return body:find("%f[%d]%d%d?%d?%-%d%d?%d?%f[%D]") ~= nil
-  end
-  if body:find("%f[%a]starting%s+at%s+%d%d?:%d%d%a?%a?$")
-      or body:find("%f[%a]starting%s+%a+%s+at%s+%d%d?:%d%d%a?%a?$") then
-    local count = body:match("(%w+)%s+items%f[%A]")
-    return body:find("%f[%d]%d+%-%d+%f[%D]") ~= nil or tonumber(count) ~= nil or quantities[count] == true
+local function findsAny(text, expressions)
+  for _, expression in ipairs(expressions) do
+    if text:find(expression) then return true end
   end
   return false
 end
-function Patterns.ServiceContext(raw, closings)
-  if not seller(raw) or raw:find("?", 1, true) then return false end
+
+local function seller(raw, context)
+  local text = raw:lower():gsub("^%s*{%a+}", "")
+  if text:find('"', 1, true) or text:find("“", 1, true) or text:find("”", 1, true) then return false end
+  return findsAny(text, context.sellers)
+end
+
+local function serviceClose(text, context)
+  local body = text
+  for _, trim in ipairs(context.trims) do body = body:gsub(trim, "") end
+  body = body:gsub("[%s!%.%,%-]+$", "")
+  for _, tail in ipairs(context.closings) do
+    if body:find("%f[%a]" .. tail .. "$") then return true end
+  end
+  if findsAny(body, context.leveled) then
+    return body:find("%f[%d]%d%d?%d?%-%d%d?%d?%f[%D]") ~= nil
+  end
+  if findsAny(body, context.timed) then
+    if body:find("%f[%d]%d+%-%d+%f[%D]") then return true end
+    local count = body:match(context.counted[1])
+    if tonumber(count) then return true end
+    for _, quantity in ipairs(context.quantities) do
+      if count == quantity then return true end
+    end
+  end
+  return false
+end
+
+-- `context` holds the decoded groups named in ContextGroups.
+function Patterns.ServiceContext(raw, context)
+  if not seller(raw, context) or raw:find("?", 1, true) then return false end
   local text = raw:lower():gsub("{%a+}%s*$", ""):gsub("[%s!%.]+$", "")
-  -- ASCII apostrophes inside a boss name are common. Reject quotation
-  -- boundaries separately from ordinary possessives and contractions.
+  -- Reject quotation boundaries only; apostrophes inside a name are common.
   if text:find("^%s*'") or text:find("'$") or text:find("‘",1,true) or text:find("’$",1) then
     return false
   end
   local words = " " .. text:gsub("[^a-z]+", " ") .. " "
-  for _, cue in ipairs(cues) do
+  for _, cue in ipairs(context.cues) do
     if words:find(cue, 1, true) then return false end
   end
-  -- A positive closing cue trades recall for fewer copied offers. A bare
-  -- offer copied verbatim still has exactly the same evidence as the sale.
-  -- The first service ending also stands alone without contact instructions.
-  if text:find("%f[%a]" .. closings[1] .. "$") then return true end
-  for _, tail in ipairs(endings) do
-    if text:find("%f[%a]" .. tail .. "$") then return serviceClose(text, closings) end
+  if text:find("%f[%a]" .. context.closings[1] .. "$") then return true end
+  for _, tail in ipairs(context.endings) do
+    if text:find("%f[%a]" .. tail .. "$") then return serviceClose(text, context) end
   end
-  local hour,minute = text:match("%f[%a]at%s+(%d%d?):(%d%d)%a?%a?$")
+  local hour,minute = text:match(context.clock[1])
   return hour ~= nil and tonumber(hour) < 24 and tonumber(minute) < 60
-    and serviceClose(text, closings)
+    and serviceClose(text, context)
 end
 
-
 local function appendServices(text, raw, hits)
-  if not raw or not text:find("wts", 1, true) then return hits end
+  local gate = _context.gate
+  if not raw or not gate or not text:find(gate[1], 1, true) then return hits end
   local accepted = false
   for i = 1, #_services do
     local rule = _services[i]
@@ -185,7 +196,7 @@ local function appendServices(text, raw, hits)
     end
     if match then
       if not accepted then
-        if not Patterns.ServiceContext(raw, _closings) then return hits end
+        if not Patterns.ServiceContext(raw, _context) then return hits end
         accepted = true
       end
       hits[#hits + 1] = { category = rule.category, weight = rule.weight, ruleId = rule.ruleId }
